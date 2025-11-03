@@ -1,2 +1,2 @@
-from .base import TimeSampler, LogitNormalSampler
-from .shift import ShiftTimeSampler, FluxShiftTimeSampler
+from .base import TimeSampler, LogitNormalSampler, LogitNormalTimer
+from .shift import ShiftTimeSampler, FluxShiftTimeSampler, FluxShifter

@@ -85,13 +85,23 @@ class MakeTimestepsAction(BasicAction):
 
         return timesteps
 
-    def forward(self, noise_sampler:BaseSampler, device, **states):
-        timesteps = noise_sampler.get_timesteps(self.N_steps, device=device)
+    # def forward(self, noise_sampler:BaseSampler, device, **states):
+    #     timesteps = noise_sampler.get_timesteps(self.N_steps, device=device)
+    #     if self.strength:
+    #         timesteps = self.get_timesteps(noise_sampler, timesteps, self.strength)
+    #         return {'timesteps':timesteps, 'start_timestep':timesteps[:1]}
+    #     else:
+    #         return {'timesteps':timesteps}
+    def forward(self, noise_sampler:BaseSampler, device, latents, **states):
+        B, L, C = latents.shape
+        seq_len = ((L - 1) // 64 + 1) * 64
+        timesteps = noise_sampler.get_timesteps(self.N_steps, device=device, reso=seq_len // 2)
         if self.strength:
             timesteps = self.get_timesteps(noise_sampler, timesteps, self.strength)
             return {'timesteps':timesteps, 'start_timestep':timesteps[:1]}
         else:
             return {'timesteps':timesteps}
+
 
 class MakeLatentAction(BasicAction):
     def __init__(self, N_ch=4, height=None, width=None, patch_size=1, key_map_in=None, key_map_out=None):
@@ -314,8 +324,9 @@ class DiffusionStepAction(BasicAction):
                 self.act_noise_pred = PixartDenoiseAction(guidance_scale=self.guidance_scale)
             else:
                 self.act_noise_pred = SD15DenoiseAction(guidance_scale=self.guidance_scale)
-
+        print(f"1. in stepaction: {states['t'].shape}")
         states = self.act_noise_pred(denoiser=denoiser, noise_sampler=noise_sampler, **states)
+        print(f"2. in stepaction: {states['t'].shape}")
         states = self.act_sample(**states)
         return states
     

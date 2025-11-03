@@ -2,6 +2,7 @@ from rainbowneko.utils import add_dims
 from rainbowneko.train.loss import FullInputLoss
 from torch import nn
 from typing import Callable
+import torch
 
 class LossWeight(nn.Module, FullInputLoss):
     def __init__(self, loss: Callable):
@@ -37,6 +38,7 @@ class LossMapWeight(LossWeight):
     def get_weight(self, pred, inputs):
         ndim = pred['model_pred'].ndim
         loss_map = inputs['loss_map'].float()
+        pad_mask = inputs['data_pad_mask'].float()
         if ndim == 4:
             if self.normalize:
                 loss_map /= loss_map.mean(dim=(1,2), keepdim=True)
@@ -45,6 +47,77 @@ class LossMapWeight(LossWeight):
             if self.normalize:
                 loss_map /= loss_map.mean(dim=1, keepdim=True)
             return loss_map.unsqueeze(-1)
+        
+class LossMapPadWeight(LossWeight):
+    def __init__(self, loss: Callable, normalize=False, pad_value=0.01):
+        super().__init__(loss)
+        self.normalize = normalize
+        self.pad_value = pad_value
+
+    def get_weight(self, pred, inputs):
+        ndim = pred['model_pred'].ndim
+        loss_map = inputs['loss_map'].float()  # [B, L] or [B, H, W]
+        pad_mask = inputs['data_pad_mask'].float()  # 1 for pad, 0 for non-pad
+        eps = 1e-12
+
+        if ndim == 4:
+            B = loss_map.shape[0]
+            if self.normalize:
+                loss_map = loss_map / (loss_map.mean(dim=(1,2), keepdim=True) + eps)
+
+            participating = (loss_map > 0).float()
+            orig_sum = (loss_map * participating).view(B, -1).sum(dim=1, keepdim=True)
+
+            # 初始权重
+            weight = loss_map * participating
+
+            # 找到参与的 pad / 非 pad
+            pad_part = (participating * pad_mask)      # 参与 & pad
+            nonpad_part = (participating * (1 - pad_mask))  # 参与 & 非pad
+
+            # 先把 pad 参与位置设为 pad_value
+            weight = torch.where(pad_part.bool(),
+                                 torch.tensor(self.pad_value, device=weight.device),
+                                 weight)
+
+            # 计算缺失的权重
+            new_sum = weight.view(B, -1).sum(dim=1, keepdim=True)
+            diff = orig_sum - new_sum
+
+            # 平均分给非 pad 参与位置
+            cnt_nonpad = nonpad_part.view(B, -1).sum(dim=1, keepdim=True)
+            delta = diff / (cnt_nonpad + eps)
+            weight = weight + nonpad_part * delta.view(B, 1, 1)
+
+            return weight.unsqueeze(1)  # [B, 1, H, W]
+
+        elif ndim == 3:
+            B = loss_map.shape[0]
+            if self.normalize:
+                loss_map = loss_map / (loss_map.mean(dim=1, keepdim=True) + eps)
+
+            participating = (loss_map > 0).float()
+            orig_sum = (loss_map * participating).sum(dim=1, keepdim=True)
+
+            weight = loss_map * participating
+            pad_part = (participating * pad_mask)
+            nonpad_part = (participating * (1 - pad_mask))
+
+            weight = torch.where(pad_part.bool(),
+                                 torch.tensor(self.pad_value, device=weight.device),
+                                 weight)
+
+            new_sum = weight.sum(dim=1, keepdim=True)
+            diff = orig_sum - new_sum
+
+            cnt_nonpad = nonpad_part.sum(dim=1, keepdim=True)
+            delta = diff / (cnt_nonpad + eps)
+
+            weight = weight + nonpad_part * delta
+            return weight.unsqueeze(-1)  # [B, L, 1]
+
+        else:
+            raise ValueError(f"Unsupported pred ndim: {ndim}")
 
 class SNRWeight(LossWeight):
     def get_weight(self, pred, inputs):

@@ -22,7 +22,8 @@ class BuildModelsAction(BasicAction):
 
     def forward(self, in_preview=False, model=None, **states):
         if in_preview:
-            model = self.model_loader(dtype=self.dtype, device=self.device, denoiser=model.denoiser, TE=model.TE, vae=model.vae)
+            # model = self.model_loader(dtype=self.dtype, device=self.device, denoiser=model.denoiser, TE=model.TE, vae=model.vae)
+            model = self.model_loader(dtype=self.dtype, device=self.device, denoiser=model.denoiser, vae=model.vae)
         else:
             model = self.model_loader(dtype=self.dtype, device=self.device)
 
