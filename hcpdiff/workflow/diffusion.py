@@ -303,7 +303,7 @@ class SampleAction(BasicAction):
         return {'latents':latents}
 
 class DiffusionStepAction(BasicAction):
-    def __init__(self, guidance_scale: float = 7.0, denoise_action:str|BasicAction='auto', true_cfg=False, key_map_in=None, key_map_out=None):
+    def __init__(self, guidance_scale: float = 7.0, denoise_action:str|BasicAction='auto', sample_action:str='SampleAction', true_cfg=False, key_map_in=None, key_map_out=None):
         super().__init__(key_map_in, key_map_out)
         if callable(denoise_action):
             self.act_denoise = denoise_action(guidance_scale)
@@ -311,7 +311,11 @@ class DiffusionStepAction(BasicAction):
             self.act_denoise = None
             self.true_cfg = true_cfg
             self.guidance_scale = guidance_scale
-        self.act_sample = SampleAction()
+        # self.act_sample = SampleAction()
+        if callable(sample_action):
+            self.act_sample = sample_action()
+        else:
+            self.act_sample = SampleAction()
 
     def forward(self, denoiser, noise_sampler, TE, **states):
         if self.act_denoise is None:

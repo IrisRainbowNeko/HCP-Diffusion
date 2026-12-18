@@ -1,6 +1,5 @@
 import torch
 from diffusers.image_processor import VaeImageProcessor
-from diffusers import AutoencoderKLQwenImage
 from hcpdiff.utils import to_cuda, to_cpu
 from hcpdiff.utils.net_utils import get_dtype
 from rainbowneko.infer import BasicAction

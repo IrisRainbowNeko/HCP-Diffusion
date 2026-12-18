@@ -56,13 +56,13 @@ class BaseSampler:
         return randn_tensor(shape, generator=self.generator, device=device, dtype=dtype)
 
     def init_noise(self, shape, device='cuda', dtype=torch.float32, reso=None, **kwargs):
-        reso = reso or self.get_reso(shape=shape)
+        reso = reso if reso is not None else self.get_reso(x)
         self.set_states(reso=reso, **kwargs)
         sigma = self.sigma_scheduler.sigma_end
         return self.make_nosie(shape, device, dtype)*sigma
 
     def add_noise(self, x, t, reso=None, **kwargs) -> Tuple[torch.Tensor, torch.Tensor]:
-        reso = reso or self.get_reso(x)
+        reso = reso if reso is not None else self.get_reso(x)
         self.set_states(reso=reso, **kwargs)
         noise = self.make_nosie(x.shape, device=x.device)
         alpha = add_dims(self.sigma_scheduler.alpha(t), x.ndim-1).to(x.device)
@@ -171,6 +171,10 @@ class Sampler(BaseSampler):
             d_alpha, d_sigma = self.sigma_scheduler.velocity(t)
         else:
             d_alpha, d_sigma = self.sigma_scheduler.velocity(t, dt=dt)
+        sigma = add_dims(sigma, v_pred.ndim-1).to(v_pred.device)
+        d_sigma = add_dims(d_sigma, x_t.ndim-1).to(x_t.device)
+        alpha = add_dims(alpha, d_sigma.ndim-1).to(d_sigma.device)
+        d_alpha = add_dims(d_alpha, sigma.ndim-1).to(sigma.device)
         return (sigma*v_pred-d_sigma*x_t)/(d_alpha*sigma-d_sigma*alpha)
 
     def denoise(self, pred, x_t, t, eps=None, generator=None, **kwargs):
